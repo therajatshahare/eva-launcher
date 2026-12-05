@@ -186,6 +186,7 @@ public final class ThemeFetcher {
                 context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
                         .edit()
                         .remove(Config.WALLPAPER_CHOICE_KEY)
+                        .remove(Config.WALLPAPER_ROTATION_KEY)
                         .remove(Config.ROWS_BELOW_DOCK_KEY)
                         .remove(Config.DOCK_OPACITY_KEY)
                         .remove(Config.THEME_MODE_KEY)

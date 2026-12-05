@@ -506,10 +506,26 @@ public final class WallpaperFetcher {
             }
         }
         if (merged.isEmpty()) return;
+        writeCaptionsAtomic(captionsFile, merged);
+    }
 
+    static void removeCaption(File captionsFile, String fileName) {
+        if (captionsFile == null || fileName == null || fileName.isEmpty() || !captionsFile.isFile()) return;
+        File folder = captionsFile.getParentFile();
+        Map<String, String> remaining = new LinkedHashMap<>(WallpaperCaptions.read(folder));
+        if (remaining.remove(fileName) == null) return;
+        if (remaining.isEmpty()) {
+            captionsFile.delete();
+            return;
+        }
+        writeCaptionsAtomic(captionsFile, remaining);
+    }
+
+    private static void writeCaptionsAtomic(File captionsFile, Map<String, String> entries) {
+        File folder = captionsFile.getParentFile();
         File tmpFile = new File(folder, captionsFile.getName() + ".tmp");
         try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmpFile), StandardCharsets.UTF_8)) {
-            for (Map.Entry<String, String> entry : merged.entrySet()) {
+            for (Map.Entry<String, String> entry : entries.entrySet()) {
                 writer.write(entry.getKey());
                 writer.write('\t');
                 writer.write(entry.getValue());

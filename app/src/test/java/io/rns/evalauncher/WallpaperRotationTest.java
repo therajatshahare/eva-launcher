@@ -121,6 +121,16 @@ public class WallpaperRotationTest {
     }
 
     @Test
+    public void onTvRotationChoiceOverridesTheThemeWhenInRange() {
+        assertEquals(15, Config.chosenRotationMinutes(-1, 15));
+        assertEquals(0, Config.chosenRotationMinutes(-1, 0));
+        assertEquals(0, Config.chosenRotationMinutes(0, 15));
+        assertEquals(30, Config.chosenRotationMinutes(30, 0));
+        assertEquals(1440, Config.chosenRotationMinutes(1440, 0));
+        assertEquals(10, Config.chosenRotationMinutes(1441, 10));
+    }
+
+    @Test
     public void dueOnlyWithRotationOnAndTheIntervalPassed() {
         long minute = 60_000L;
         assertFalse(WallpaperRotation.due(0, 10 * minute, 0));             // rotation off
