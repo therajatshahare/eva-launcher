@@ -40,11 +40,13 @@ public final class LauncherSettingsActivity extends Activity {
     static final String EXTRA_REORDER = "io.rns.evalauncher.extra.REORDER_FROM_SETTINGS";
     private SharedPreferences choices;
     private static final int[] DOCK_OPACITIES = {30, 50, 70, 100};
+    private static final int[] WALLPAPER_ROTATIONS = {-1, 0, 5, 15, 30, 60, 1440};
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private static final String[] THEME_MODES = {Config.THEME_MODE_SYSTEM, Config.THEME_MODE_LIGHT, Config.THEME_MODE_DARK};
     private int columns;
     private int rowsBelowDock;
     private int dockOpacity;
+    private int wallpaperRotationMinutes;
     private String clockFormat;
     private String themeMode;
     private boolean animations;
@@ -82,6 +84,7 @@ public final class LauncherSettingsActivity extends Activity {
         columns = config.columns;
         rowsBelowDock = config.rowsBelowDock;
         dockOpacity = config.dockOpacity;
+        wallpaperRotationMinutes = choices.getInt(Config.WALLPAPER_ROTATION_KEY, -1);
         clockFormat = config.clockFormat;
         themeMode = config.themeMode;
         animations = config.animations;
@@ -220,6 +223,7 @@ public final class LauncherSettingsActivity extends Activity {
     private static final int ITEM_ADD_THEME = 302;
     private static final int ITEM_PICK_WALLPAPER = 303;
     private static final int ITEM_FETCH_REDDIT = 304;
+    private static final int ITEM_WALLPAPER_ROTATION = 305;
 
     private static final int ITEM_CHECK_UPDATE = 401;
     private static final int ITEM_OPEN_START = 402;
@@ -269,6 +273,8 @@ public final class LauncherSettingsActivity extends Activity {
                 items.add(new SubGridItem(ITEM_ADD_THEME, "Online Theme Store", "Browse Themes", "Download & apply 1-click themes"));
                 items.add(new SubGridItem(ITEM_PICK_WALLPAPER, "Choose Wallpaper", "Visual Grid Previews", "Select 16:9 wallpaper card"));
                 items.add(new SubGridItem(ITEM_FETCH_REDDIT, getString(R.string.wallpaper_fetch_title), getString(R.string.wallpaper_fetch_value), getString(R.string.wallpaper_fetch_hint)));
+                items.add(new SubGridItem(ITEM_WALLPAPER_ROTATION, getString(R.string.wallpaper_rotation_label),
+                        "‹ " + rotationLabel(wallpaperRotationMinutes) + " ›", getString(R.string.wallpaper_rotation_hint)));
                 break;
 
             case CAT_UPDATES:
@@ -421,8 +427,10 @@ public final class LauncherSettingsActivity extends Activity {
                 File internalConfigCopy = new File(getFilesDir(), Config.FILE_NAME);
                 if (internalConfigCopy.exists()) internalConfigCopy.delete();
 
+                wallpaperRotationMinutes = -1;
                 choices.edit()
                         .remove(Config.WALLPAPER_CHOICE_KEY)
+                        .remove(Config.WALLPAPER_ROTATION_KEY)
                         .remove(Config.DOCK_OPACITY_KEY)
                         .remove(Config.ROWS_BELOW_DOCK_KEY)
                         .remove(Config.CLOCK_FORMAT_KEY)
@@ -452,6 +460,25 @@ public final class LauncherSettingsActivity extends Activity {
                         }
                     });
                 });
+                break;
+
+            case ITEM_WALLPAPER_ROTATION:
+                int rIdx = indexOfInt(WALLPAPER_ROTATIONS, wallpaperRotationMinutes);
+                wallpaperRotationMinutes = WALLPAPER_ROTATIONS[(rIdx + 1) % WALLPAPER_ROTATIONS.length];
+                SharedPreferences.Editor rotEdit = choices.edit();
+                if (wallpaperRotationMinutes < 0) {
+                    rotEdit.remove(Config.WALLPAPER_ROTATION_KEY);
+                } else {
+                    rotEdit.putInt(Config.WALLPAPER_ROTATION_KEY, wallpaperRotationMinutes);
+                    if (wallpaperRotationMinutes > 0) {
+                        // A single picked wallpaper locks Home to one image; clear it so rotation takes effect.
+                        rotEdit.remove(Config.WALLPAPER_CHOICE_KEY);
+                    }
+                }
+                rotEdit.apply();
+                changed();
+                item.value = "‹ " + rotationLabel(wallpaperRotationMinutes) + " ›";
+                if (holder != null) holder.value.setText(item.value);
                 break;
 
             case ITEM_CHECK_UPDATE:
@@ -489,6 +516,14 @@ public final class LauncherSettingsActivity extends Activity {
                 openUrl("https://github.com/Gathin23/cleanyourtv");
                 break;
         }
+    }
+
+    private String rotationLabel(int minutes) {
+        if (minutes < 0) return getString(R.string.wallpaper_rotation_theme);
+        if (minutes == 0) return getString(R.string.off);
+        if (minutes == 60) return getString(R.string.wallpaper_rotation_hour);
+        if (minutes == 1440) return getString(R.string.wallpaper_rotation_daily);
+        return getString(R.string.wallpaper_rotation_minutes, minutes);
     }
 
     private String clockFormatLabel(String fmt) {
@@ -846,22 +881,30 @@ public final class LauncherSettingsActivity extends Activity {
         }
 
         String currentChoice = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
-        WallpaperGridAdapter adapter = new WallpaperGridAdapter(this, new ArrayList<>(), currentChoice, item -> {
-            dialog.dismiss();
-            if (item.isThemeDefault) {
-                choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
-            } else {
-                choices.edit().putString(Config.WALLPAPER_CHOICE_KEY, item.key).apply();
-            }
-            changed();
-            Toast.makeText(this, R.string.wallpaper_applied, Toast.LENGTH_SHORT).show();
-        });
-        grid.setAdapter(adapter);
-
+        final WallpaperGridAdapter[] adapterRef = new WallpaperGridAdapter[1];
         Runnable reloadGrid = () -> {
             List<WallpaperItem> items = buildWallpaperItems(dir, wallpapersSubDir);
-            adapter.updateItems(items);
+            adapterRef[0].updateItems(items);
         };
+
+        WallpaperGridAdapter adapter = new WallpaperGridAdapter(
+                this,
+                new ArrayList<>(),
+                currentChoice,
+                item -> {
+                    dialog.dismiss();
+                    if (item.isThemeDefault) {
+                        choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
+                    } else {
+                        choices.edit().putString(Config.WALLPAPER_CHOICE_KEY, item.key).apply();
+                    }
+                    changed();
+                    Toast.makeText(this, R.string.wallpaper_applied, Toast.LENGTH_SHORT).show();
+                },
+                item -> confirmDeleteWallpaper(item, wallpapersSubDir, statusView, adapterRef[0], reloadGrid)
+        );
+        adapterRef[0] = adapter;
+        grid.setAdapter(adapter);
 
         if (refreshButton != null) {
             final float density = getResources().getDisplayMetrics().density;
@@ -888,6 +931,53 @@ public final class LauncherSettingsActivity extends Activity {
 
         grid.post(grid::requestFocus);
         fetchWallpapersForDialog(dialog, statusView, refreshButton, reloadGrid, false);
+    }
+
+    private void confirmDeleteWallpaper(
+            WallpaperItem item,
+            File wallpapersSubDir,
+            TextView statusView,
+            WallpaperGridAdapter adapter,
+            Runnable reloadGrid
+    ) {
+        if (!isDeletableWallpaper(item, wallpapersSubDir)) {
+            Toast.makeText(this, R.string.wallpaper_delete_builtin, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.wallpaper_delete_title)
+                .setMessage(getString(R.string.wallpaper_delete_message, item.label))
+                .setPositiveButton(R.string.wallpaper_delete_action, (d, w) -> {
+                    if (item.file.delete()) {
+                        WallpaperFetcher.removeCaption(
+                                new File(wallpapersSubDir, WallpaperCaptions.FILE_NAME),
+                                item.file.getName()
+                        );
+                        String active = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
+                        if (item.key != null && item.key.equals(active)) {
+                            choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
+                            changed();
+                            adapter.setCurrentChoice(null);
+                        }
+                        reloadGrid.run();
+                        if (statusView != null) {
+                            statusView.setText(getString(R.string.wallpaper_deleted_status, item.label));
+                        }
+                        Toast.makeText(this, R.string.wallpaper_deleted, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.wallpaper_delete_failed, Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private static boolean isDeletableWallpaper(WallpaperItem item, File wallpapersSubDir) {
+        if (item == null || item.isThemeDefault || item.isNone || item.file == null || wallpapersSubDir == null) {
+            return false;
+        }
+        File parent = item.file.getParentFile();
+        return item.file.isFile() && parent != null && wallpapersSubDir.equals(parent);
     }
 
     private List<WallpaperItem> buildWallpaperItems(File dir, File wallpapersSubDir) {
@@ -964,24 +1054,40 @@ public final class LauncherSettingsActivity extends Activity {
     private static final class WallpaperGridAdapter extends RecyclerView.Adapter<WallpaperViewHolder> {
         private final Activity activity;
         private final List<WallpaperItem> items;
-        private final String currentChoice;
+        private String currentChoice;
         private final OnWallpaperSelectedListener listener;
+        private final OnWallpaperLongClickListener longClickListener;
 
         interface OnWallpaperSelectedListener {
             void onSelected(WallpaperItem item);
         }
 
-        WallpaperGridAdapter(Activity activity, List<WallpaperItem> items, String currentChoice, OnWallpaperSelectedListener listener) {
+        interface OnWallpaperLongClickListener {
+            void onLongClick(WallpaperItem item);
+        }
+
+        WallpaperGridAdapter(
+                Activity activity,
+                List<WallpaperItem> items,
+                String currentChoice,
+                OnWallpaperSelectedListener listener,
+                OnWallpaperLongClickListener longClickListener
+        ) {
             this.activity = activity;
             this.items = items;
             this.currentChoice = currentChoice;
             this.listener = listener;
+            this.longClickListener = longClickListener;
         }
 
         void updateItems(List<WallpaperItem> newItems) {
             items.clear();
             items.addAll(newItems);
             notifyDataSetChanged();
+        }
+
+        void setCurrentChoice(String currentChoice) {
+            this.currentChoice = currentChoice;
         }
 
         @Override
@@ -1039,6 +1145,13 @@ public final class LauncherSettingsActivity extends Activity {
             });
 
             holder.card.setOnClickListener(v -> listener.onSelected(item));
+            holder.card.setOnLongClickListener(v -> {
+                if (longClickListener != null) {
+                    longClickListener.onLongClick(item);
+                    return true;
+                }
+                return false;
+            });
         }
 
         @Override

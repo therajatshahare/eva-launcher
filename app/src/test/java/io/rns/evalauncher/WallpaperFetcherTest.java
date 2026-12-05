@@ -14,6 +14,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** Plain JVM tests for online wallpaper parsing, HTML-gate detection, and caption merging. */
@@ -82,7 +83,7 @@ public class WallpaperFetcherTest {
     }
 
     @Test
-    public void mergesCaptionsWithoutDroppingExistingEntries() throws Exception {
+    public void mergesAndRemovesCaptionsCleanly() throws Exception {
         File folder = temp.newFolder("wallpapers");
         File captionsFile = new File(folder, WallpaperCaptions.FILE_NAME);
         Files.write(
@@ -98,5 +99,13 @@ public class WallpaperFetcherTest {
         Map<String, String> loaded = WallpaperCaptions.read(folder);
         assertEquals("Existing Title", loaded.get("existing.jpg"));
         assertEquals("Cheetah Love Kenya", loaded.get("bing_20261204.jpg"));
+
+        WallpaperFetcher.removeCaption(captionsFile, "existing.jpg");
+        Map<String, String> afterFirstRemove = WallpaperCaptions.read(folder);
+        assertNull(afterFirstRemove.get("existing.jpg"));
+        assertEquals("Cheetah Love Kenya", afterFirstRemove.get("bing_20261204.jpg"));
+
+        WallpaperFetcher.removeCaption(captionsFile, "bing_20261204.jpg");
+        assertFalse(captionsFile.exists());
     }
 }

@@ -42,6 +42,7 @@ final class Config {
     static final String SETTINGS_NAME = "launcher_settings";
     static final String ROWS_BELOW_DOCK_KEY = "rows_below_dock";
     static final String WALLPAPER_CHOICE_KEY = "wallpaper_choice";
+    static final String WALLPAPER_ROTATION_KEY = "wallpaper_rotation_minutes";
     static final String DOCK_OPACITY_KEY = "dock_opacity";
     static final String CLOCK_FORMAT_KEY = "clock_format";
     static final String THEME_MODE_KEY = "theme_mode";
@@ -97,6 +98,7 @@ final class Config {
     final boolean animations;
     final boolean advancedEffects;
     final int rowsBelowDock;
+    /** Calendar under the date in Jalali instead of Gregorian (config.xml, shamsi_date). */
     final boolean shamsiDate;
     /** Lunisolar date under the date (config.json lunar_date), computed for lunarUtcOffset hours east of UTC (-1: by locale). */
     final boolean lunarDate;
@@ -688,7 +690,10 @@ final class Config {
         // A theme can also switch the wallpaper off while the file is still there.
         boolean wallpaperEnabled = json == null || bool(json, "wallpaper", true);
         if (!wallpaperEnabled) wallpaper = null;
-        int rotationMinutes = json == null ? 0 : integer(json, "wallpaper_rotation_minutes", 0, 0, 1440);
+        int themeRotationMinutes = json == null ? 0 : integer(json, "wallpaper_rotation_minutes", 0, 0, 1440);
+        int chosenRotation = choices.getInt(WALLPAPER_ROTATION_KEY, -1);
+        int rotationMinutes = chosenRotationMinutes(chosenRotation, themeRotationMinutes);
+        if (chosenRotation > 0) wallpaperEnabled = true;
         int wallpaperDim = json == null ? 0 : integer(json, "wallpaper_dim", 0, 0, 90);
         int dockOpacity = json == null ? 100 : integer(json, "dock_opacity", 100, 30, 100);
         dockOpacity = chosenDockOpacity(choices.getInt(DOCK_OPACITY_KEY, -1), dockOpacity);
@@ -784,6 +789,11 @@ final class Config {
     /** The dock band opacity chosen in Launcher settings, or the theme's when none (or an out-of-range one) is saved. */
     static int chosenDockOpacity(int chosen, int theme) {
         return chosen >= 30 && chosen <= 100 ? chosen : theme;
+    }
+
+    /** The wallpaper rotation interval (minutes) chosen in Launcher settings, or the theme's when unset (-1) or out of range. */
+    static int chosenRotationMinutes(int chosen, int theme) {
+        return chosen >= 0 && chosen <= 1440 ? chosen : theme;
     }
 
     private static String fileStamp(File file) {
