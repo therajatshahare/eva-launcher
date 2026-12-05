@@ -35,8 +35,8 @@ import java.util.regex.Pattern;
  */
 public final class WallpaperFetcher {
     private static final String TAG = "TvHome.WallpaperFetcher";
-    private static final String REDDIT_USER_AGENT = "android:io.rns.evalauncher:v5.4 (by /u/therajatshahare)";
-    private static final String CLIENT_USER_AGENT = "EVA-TV-Launcher/5.4 (Android TV)";
+    private static final String REDDIT_USER_AGENT = "android:io.rns.evalauncher:v5.5 (by /u/therajatshahare)";
+    private static final String CLIENT_USER_AGENT = "EVA-TV-Launcher/5.5 (Android TV)";
 
     private static final String REDDIT_JSON_URL = "https://www.reddit.com/r/wallpapers/hot.json?limit=25&raw_json=1";
     private static final String REDDIT_RSS_URL = "https://www.reddit.com/r/wallpapers/.rss";
