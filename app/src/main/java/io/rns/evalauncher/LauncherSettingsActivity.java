@@ -28,6 +28,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /** Category Grid View Launcher Settings with Sub-Menu Grids and Focus Scale Animations. */
 public final class LauncherSettingsActivity extends Activity {
@@ -267,6 +268,7 @@ public final class LauncherSettingsActivity extends Activity {
                 items.add(new SubGridItem(ITEM_DEFAULT_THEME, "Default Theme", "Reset Choices", "Revert to built-in theme"));
                 items.add(new SubGridItem(ITEM_ADD_THEME, "Online Theme Store", "Browse Themes", "Download & apply 1-click themes"));
                 items.add(new SubGridItem(ITEM_PICK_WALLPAPER, "Choose Wallpaper", "Visual Grid Previews", "Select 16:9 wallpaper card"));
+                items.add(new SubGridItem(ITEM_FETCH_REDDIT, getString(R.string.wallpaper_fetch_title), getString(R.string.wallpaper_fetch_value), getString(R.string.wallpaper_fetch_hint)));
                 break;
 
             case CAT_UPDATES:
@@ -442,9 +444,13 @@ public final class LauncherSettingsActivity extends Activity {
                 break;
 
             case ITEM_FETCH_REDDIT:
-                Toast.makeText(this, "Fetching wallpapers from Reddit...", Toast.LENGTH_SHORT).show();
-                WallpaperFetcher.fetchFromReddit(this, (success, msg) -> {
-                    runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+                Toast.makeText(this, getString(R.string.wallpaper_fetching_status), Toast.LENGTH_SHORT).show();
+                WallpaperFetcher.fetchOnlineWallpapers(this, true, (success, msg) -> {
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                        }
+                    });
                 });
                 break;
 
@@ -813,9 +819,21 @@ public final class LauncherSettingsActivity extends Activity {
         File wallpapersSubDir = dir == null ? null : new File(dir, "wallpapers");
 
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_wallpaper_picker, null);
-        if (Config.isLightMode(this, themeMode)) {
+        TextView titleView = dialogView.findViewById(R.id.wallpaperDialogTitle);
+        TextView statusView = dialogView.findViewById(R.id.wallpaperDialogStatus);
+        TextView refreshButton = dialogView.findViewById(R.id.refreshWallpapersButton);
+
+        boolean isLight = Config.isLightMode(this, themeMode);
+        if (isLight) {
             dialogView.setBackgroundResource(R.drawable.dialog_rounded_bg_light);
+            if (titleView != null) titleView.setTextColor(0xFF059669);
+            if (statusView != null) statusView.setTextColor(0xFF64748B);
+            if (refreshButton != null) {
+                refreshButton.setBackgroundResource(R.drawable.settings_choice_bg_light);
+                refreshButton.setTextColor(0xFF0F172A);
+            }
         }
+
         RecyclerView grid = dialogView.findViewById(R.id.wallpaperGrid);
         grid.setLayoutManager(new GridLayoutManager(this, 3));
 
@@ -827,40 +845,37 @@ public final class LauncherSettingsActivity extends Activity {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
 
+        String currentChoice = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
+        WallpaperGridAdapter adapter = new WallpaperGridAdapter(this, new ArrayList<>(), currentChoice, item -> {
+            dialog.dismiss();
+            if (item.isThemeDefault) {
+                choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
+            } else {
+                choices.edit().putString(Config.WALLPAPER_CHOICE_KEY, item.key).apply();
+            }
+            changed();
+            Toast.makeText(this, R.string.wallpaper_applied, Toast.LENGTH_SHORT).show();
+        });
+        grid.setAdapter(adapter);
+
         Runnable reloadGrid = () -> {
-            List<File> images = new ArrayList<>(WallpaperRotation.images(wallpapersSubDir));
-            File single = dir == null ? null : new File(dir, Config.WALLPAPER_NAME);
-            if (single != null && single.isFile() && !images.contains(single)) {
-                images.add(0, single);
-            }
-
-            List<WallpaperItem> items = new ArrayList<>();
-            items.add(new WallpaperItem(null, getString(R.string.wallpaper_theme_default), single, true, false));
-
-            for (File img : images) {
-                String name = img.getName();
-                String displayLabel = name;
-                if (name.startsWith("reddit_")) {
-                    displayLabel = "Reddit Wallpaper #" + Math.abs(name.hashCode() % 1000);
-                }
-                items.add(new WallpaperItem(name, displayLabel, img, false, false));
-            }
-
-            items.add(new WallpaperItem("none", getString(R.string.wallpaper_none), null, false, true));
-
-            String currentChoice = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
-
-            grid.setAdapter(new WallpaperGridAdapter(this, items, currentChoice, item -> {
-                dialog.dismiss();
-                if (item.isThemeDefault) {
-                    choices.edit().remove(Config.WALLPAPER_CHOICE_KEY).apply();
-                } else {
-                    choices.edit().putString(Config.WALLPAPER_CHOICE_KEY, item.key).apply();
-                }
-                changed();
-                Toast.makeText(this, R.string.wallpaper_applied, Toast.LENGTH_SHORT).show();
-            }));
+            List<WallpaperItem> items = buildWallpaperItems(dir, wallpapersSubDir);
+            adapter.updateItems(items);
         };
+
+        if (refreshButton != null) {
+            final float density = getResources().getDisplayMetrics().density;
+            refreshButton.setOnFocusChangeListener((v, focused) -> {
+                v.animate()
+                        .scaleX(focused ? 1.05f : 1.00f)
+                        .scaleY(focused ? 1.05f : 1.00f)
+                        .translationZ(focused ? 8f * density : 0f)
+                        .setDuration(focused ? 180 : 140)
+                        .setInterpolator(focused ? new DecelerateInterpolator(1.5f) : new AccelerateInterpolator())
+                        .start();
+            });
+            refreshButton.setOnClickListener(v -> fetchWallpapersForDialog(dialog, statusView, refreshButton, reloadGrid, true));
+        }
 
         reloadGrid.run();
         dialog.show();
@@ -871,11 +886,79 @@ public final class LauncherSettingsActivity extends Activity {
             dialog.getWindow().setLayout(Math.max(width, (int) (550 * getResources().getDisplayMetrics().density)), maxHeight);
         }
 
-        WallpaperFetcher.fetchFromReddit(this, (success, msg) -> {
-            if (success) {
-                runOnUiThread(reloadGrid);
+        grid.post(grid::requestFocus);
+        fetchWallpapersForDialog(dialog, statusView, refreshButton, reloadGrid, false);
+    }
+
+    private List<WallpaperItem> buildWallpaperItems(File dir, File wallpapersSubDir) {
+        List<File> images = new ArrayList<>(WallpaperRotation.images(wallpapersSubDir));
+        File single = dir == null ? null : new File(dir, Config.WALLPAPER_NAME);
+        if (single != null && single.isFile() && !images.contains(single)) {
+            images.add(0, single);
+        }
+        Map<String, String> captions = WallpaperCaptions.read(wallpapersSubDir);
+
+        List<WallpaperItem> items = new ArrayList<>();
+        items.add(new WallpaperItem(null, getString(R.string.wallpaper_theme_default), single, true, false));
+
+        for (File img : images) {
+            String name = img.getName();
+            String displayLabel = captions.get(name);
+            if (displayLabel == null || displayLabel.isEmpty()) {
+                displayLabel = fallbackWallpaperLabel(name);
             }
-        });
+            items.add(new WallpaperItem(name, displayLabel, img, false, false));
+        }
+
+        items.add(new WallpaperItem("none", getString(R.string.wallpaper_none), null, false, true));
+        return items;
+    }
+
+    private static String fallbackWallpaperLabel(String name) {
+        if (name.startsWith("reddit_")) {
+            return "Reddit Wallpaper #" + Math.abs(name.hashCode() % 1000);
+        }
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        if (base.startsWith("wh_")) {
+            return "Wallhaven #" + base.substring(3);
+        }
+        if (base.startsWith("bing_")) {
+            return "Bing Daily " + base.substring(5);
+        }
+        return name;
+    }
+
+    private void fetchWallpapersForDialog(
+            AlertDialog dialog,
+            TextView statusView,
+            TextView refreshButton,
+            Runnable reloadGrid,
+            boolean forceRefresh
+    ) {
+        if (statusView != null) {
+            statusView.setText(R.string.wallpaper_fetching_status);
+        }
+        if (refreshButton != null) {
+            refreshButton.setEnabled(false);
+            refreshButton.setAlpha(0.6f);
+            refreshButton.setText(R.string.wallpaper_refreshing);
+        }
+
+        WallpaperFetcher.fetchOnlineWallpapers(this, forceRefresh, (success, msg) -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+            if (refreshButton != null) {
+                refreshButton.setEnabled(true);
+                refreshButton.setAlpha(1.0f);
+                refreshButton.setText(R.string.wallpaper_refresh);
+            }
+            if (statusView != null && msg != null && !msg.isEmpty()) {
+                statusView.setText(msg);
+            }
+            if (success) {
+                reloadGrid.run();
+            }
+        }));
     }
 
     private static final class WallpaperGridAdapter extends RecyclerView.Adapter<WallpaperViewHolder> {
@@ -893,6 +976,12 @@ public final class LauncherSettingsActivity extends Activity {
             this.items = items;
             this.currentChoice = currentChoice;
             this.listener = listener;
+        }
+
+        void updateItems(List<WallpaperItem> newItems) {
+            items.clear();
+            items.addAll(newItems);
+            notifyDataSetChanged();
         }
 
         @Override
@@ -913,15 +1002,28 @@ public final class LauncherSettingsActivity extends Activity {
             holder.card.setSelected(isCurrent);
 
             if (item.file != null && item.file.isFile()) {
+                final String filePath = item.file.getAbsolutePath();
+                holder.preview.setTag(filePath);
+                holder.preview.setImageDrawable(null);
                 new Thread(() -> {
                     Bitmap bmp = loadThumbnail(item.file, 240, 135);
-                    if (bmp != null) {
-                        activity.runOnUiThread(() -> holder.preview.setImageBitmap(bmp));
-                    }
+                    activity.runOnUiThread(() -> {
+                        if (activity.isFinishing() || activity.isDestroyed() || !filePath.equals(holder.preview.getTag())) {
+                            if (bmp != null) bmp.recycle();
+                            return;
+                        }
+                        if (bmp != null) {
+                            holder.preview.setImageBitmap(bmp);
+                        } else {
+                            holder.preview.setImageResource(R.drawable.banner);
+                        }
+                    });
                 }).start();
             } else if (item.isNone) {
+                holder.preview.setTag(null);
                 holder.preview.setImageResource(android.R.color.transparent);
             } else {
+                holder.preview.setTag(null);
                 holder.preview.setImageResource(R.drawable.banner);
             }
 

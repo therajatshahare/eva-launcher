@@ -8,22 +8,60 @@
     android:orientation="vertical"
     android:padding="28dp">
 
-    <!-- Header -->
-    <TextView
+    <!-- Header with Refresh Action -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/wallpaper_label"
-        android:textColor="#FF4ADE80"
-        android:textSize="22sp"
-        android:fontFamily="@string/font_medium" />
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Select a wallpaper preview card to apply to your home screen"
-        android:textColor="#FF94A3B8"
-        android:textSize="14sp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingEnd="16dp">
+
+            <TextView
+                android:id="@+id/wallpaperDialogTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@string/font_medium"
+                android:text="@string/wallpaper_label"
+                android:textColor="#FF4ADE80"
+                android:textSize="22sp" />
+
+            <TextView
+                android:id="@+id/wallpaperDialogStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="@string/wallpaper_picker_subtitle"
+                android:textColor="#FF94A3B8"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/refreshWallpapersButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/chai_pill_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@string/font_medium"
+            android:nextFocusDown="@id/wallpaperGrid"
+            android:paddingStart="18dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="10dp"
+            android:text="@string/wallpaper_refresh"
+            android:textColor="#FFFFFFFF"
+            android:textSize="14sp" />
+    </LinearLayout>
 
     <!-- Grid Container for Wallpaper Cards -->
     <androidx.recyclerview.widget.RecyclerView
@@ -31,9 +69,10 @@
         android:layout_width="match_parent"
         android:layout_height="360dp"
         android:layout_marginTop="16dp"
-        android:padding="4dp"
         android:clipChildren="false"
         android:clipToPadding="false"
+        android:nextFocusUp="@id/refreshWallpapersButton"
+        android:padding="4dp"
         android:scrollbars="vertical" />
 
 </LinearLayout>

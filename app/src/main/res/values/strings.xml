@@ -59,6 +59,13 @@
     <string name="wallpaper_none">None</string>
     <string name="wallpaper_applied">Wallpaper changed</string>
     <string name="wallpaper_theme_default">Theme default</string>
+    <string name="wallpaper_picker_subtitle">Select a wallpaper preview card to apply to your home screen</string>
+    <string name="wallpaper_refresh">Refresh</string>
+    <string name="wallpaper_refreshing">Fetching…</string>
+    <string name="wallpaper_fetching_status">Fetching online wallpapers…</string>
+    <string name="wallpaper_fetch_title">Fetch Online Wallpapers</string>
+    <string name="wallpaper_fetch_value">Refresh Collection</string>
+    <string name="wallpaper_fetch_hint">Download fresh 16:9 wallpapers</string>
     <string name="animations_state">Animations: %1$s</string>
     <string name="advanced_effects">Advanced effects</string>
     <string name="advanced_effects_state">Advanced effects: %1$s</string>
